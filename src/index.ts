@@ -6,17 +6,30 @@ export { ModelHasRole } from './entities/model-has-role.entity';
 export { Team } from './entities/team.entity';
 
 // Interfaces
-export { 
-  IPermission, 
-  IRole, 
-  IUserWithPermissions, 
-  ITeam 
+export {
+  IPermission,
+  IRole,
+  IUserWithPermissions,
+  ITeam,
 } from './interfaces/permission.interface';
-export { 
-  PermissionModuleOptions, 
+export {
+  PermissionModuleOptions,
   PermissionModuleAsyncOptions,
-  WildcardOptions 
+  WildcardOptions,
 } from './interfaces/module-options.interface';
+
+// Database Adapters
+export { DatabaseAdapter } from './adapters/database-adapter.interface';
+export { TypeOrmAdapter } from './adapters/typeorm.adapter';
+export { PrismaAdapter } from './adapters/prisma.adapter';
+export { PrismaService } from './adapters/prisma.service';
+export {
+  AdapterFactory,
+  DynamicDatabaseAdapter,
+} from './adapters/adapter.factory';
+
+// Modules
+export { EnhancedPermissionModule } from './modules/enhanced-permission.module';
 
 // Services
 export { PermissionService } from './services/permission.service';

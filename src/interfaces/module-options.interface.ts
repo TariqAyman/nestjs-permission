@@ -1,5 +1,11 @@
 export interface PermissionModuleOptions {
   /**
+   * Database type to use
+   * @default 'typeorm'
+   */
+  databaseType?: 'typeorm' | 'prisma' | 'both';
+
+  /**
    * Enable wildcard permission support
    * @default false
    */
@@ -74,7 +80,9 @@ export interface PermissionModuleOptions {
 }
 
 export interface PermissionModuleAsyncOptions {
-  useFactory?: (...args: any[]) => Promise<PermissionModuleOptions> | PermissionModuleOptions;
+  useFactory?: (
+    ...args: any[]
+  ) => Promise<PermissionModuleOptions> | PermissionModuleOptions;
   inject?: any[];
 }
 

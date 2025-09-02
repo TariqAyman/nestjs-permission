@@ -1,0 +1,110 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql" // You can change this to "mysql", "sqlite", etc.
+    url      = env("DATABASE_URL")
+}
+
+model Permission {
+    id        Int      @id @default(autoincrement())
+    name      String
+    guardName String   @map("guard_name")
+    teamId    Int?     @map("team_id")
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    // Many-to-many with roles
+    roles PermissionRole[]
+
+    // Direct permissions to models
+    modelHasPermissions ModelHasPermission[]
+
+    // Optional team relationship
+    team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+    @@unique([name, guardName, teamId], name: "permission_unique")
+    @@map("permissions")
+}
+
+model Role {
+    id        Int      @id @default(autoincrement())
+    name      String
+    guardName String   @map("guard_name")
+    teamId    Int?     @map("team_id")
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    // Many-to-many with permissions
+    permissions PermissionRole[]
+
+    // Direct roles to models
+    modelHasRoles ModelHasRole[]
+
+    // Optional team relationship
+    team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+    @@unique([name, guardName, teamId], name: "role_unique")
+    @@map("roles")
+}
+
+// Junction table for Role-Permission many-to-many
+model PermissionRole {
+    permissionId Int      @map("permission_id")
+    roleId       Int      @map("role_id")
+    createdAt    DateTime @default(now()) @map("created_at")
+
+    permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+    role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+    @@id([permissionId, roleId])
+    @@map("permission_role")
+}
+
+model ModelHasPermission {
+    id           Int      @id @default(autoincrement())
+    permissionId Int      @map("permission_id")
+    modelType    String   @map("model_type")
+    modelId      Int      @map("model_id")
+    teamId       Int?     @map("team_id")
+    createdAt    DateTime @default(now()) @map("created_at")
+
+    permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+    team       Team?      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+    @@unique([permissionId, modelType, modelId, teamId], name: "model_has_permission_unique")
+    @@map("model_has_permissions")
+}
+
+model ModelHasRole {
+    id        Int      @id @default(autoincrement())
+    roleId    Int      @map("role_id")
+    modelType String   @map("model_type")
+    modelId   Int      @map("model_id")
+    teamId    Int?     @map("team_id")
+    createdAt DateTime @default(now()) @map("created_at")
+
+    role Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+    team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+    @@unique([roleId, modelType, modelId, teamId], name: "model_has_role_unique")
+    @@map("model_has_roles")
+}
+
+model Team {
+    id        Int      @id @default(autoincrement())
+    name      String   @unique
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    permissions         Permission[]
+    roles               Role[]
+    modelHasPermissions ModelHasPermission[]
+    modelHasRoles       ModelHasRole[]
+
+    @@map("teams")
+}
