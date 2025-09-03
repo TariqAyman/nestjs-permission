@@ -3,61 +3,7 @@ import { DatabaseAdapter } from './database-adapter.interface';
 import { IPermission, IRole, ITeam } from '../interfaces/permission.interface';
 import { PERMISSION_MODULE_OPTIONS } from '../constants/permission.constants';
 import { PermissionModuleOptions } from '../interfaces/module-options.interface';
-
-// Type definitions for Prisma operations (these would come from @prisma/client)
-interface PrismaPermission {
-  id: number;
-  name: string;
-  guardName: string;
-  teamId?: number | null;
-  createdAt: Date;
-  updatedAt: Date;
-  roles?: any[];
-}
-
-interface PrismaService {
-  permission: {
-    create: (args: { data: any }) => Promise<PrismaPermission>;
-    findFirst: (args: {
-      where: any;
-      include?: any;
-    }) => Promise<PrismaPermission | null>;
-    findUnique: (args: {
-      where: any;
-      include?: any;
-    }) => Promise<PrismaPermission | null>;
-    findMany: (args: {
-      where?: any;
-      include?: any;
-    }) => Promise<PrismaPermission[]>;
-    delete: (args: { where: any }) => Promise<PrismaPermission>;
-  };
-  role: {
-    create: (args: { data: any }) => Promise<any>;
-    findFirst: (args: { where: any; include?: any }) => Promise<any>;
-    findUnique: (args: { where: any; include?: any }) => Promise<any>;
-    findMany: (args: { where?: any; include?: any }) => Promise<any[]>;
-    delete: (args: { where: any }) => Promise<any>;
-    update: (args: { where: any; data: any }) => Promise<any>;
-  };
-  modelHasPermission: {
-    create: (args: { data: any }) => Promise<any>;
-    findFirst: (args: { where: any; include?: any }) => Promise<any>;
-    findMany: (args: { where?: any; include?: any }) => Promise<any[]>;
-    deleteMany: (args: { where: any }) => Promise<any>;
-  };
-  modelHasRole: {
-    create: (args: { data: any }) => Promise<any>;
-    findFirst: (args: { where: any; include?: any }) => Promise<any>;
-    findMany: (args: { where?: any; include?: any }) => Promise<any[]>;
-    deleteMany: (args: { where: any }) => Promise<any>;
-  };
-  team: {
-    create: (args: { data: any }) => Promise<any>;
-    findUnique: (args: { where: any }) => Promise<any>;
-    delete: (args: { where: any }) => Promise<any>;
-  };
-}
+import { PrismaService } from './prisma.service';
 
 @Injectable()
 export class PrismaAdapter implements DatabaseAdapter {
@@ -69,7 +15,7 @@ export class PrismaAdapter implements DatabaseAdapter {
   ) {}
 
   // Helper methods to convert Prisma types to interface types
-  private convertPermission(prismaPermission: PrismaPermission): IPermission {
+  private convertPermission(prismaPermission: any): IPermission {
     const converted: IPermission = {
       id: prismaPermission.id,
       name: prismaPermission.name,
@@ -77,14 +23,11 @@ export class PrismaAdapter implements DatabaseAdapter {
       createdAt: prismaPermission.createdAt,
       updatedAt: prismaPermission.updatedAt,
     };
-
-    if (
-      prismaPermission.teamId !== null &&
-      prismaPermission.teamId !== undefined
-    ) {
+    
+    if (prismaPermission.teamId !== null && prismaPermission.teamId !== undefined) {
       converted.teamId = prismaPermission.teamId;
     }
-
+    
     return converted;
   }
 
@@ -96,17 +39,15 @@ export class PrismaAdapter implements DatabaseAdapter {
       createdAt: prismaRole.createdAt,
       updatedAt: prismaRole.updatedAt,
     };
-
+    
     if (prismaRole.teamId !== null && prismaRole.teamId !== undefined) {
       converted.teamId = prismaRole.teamId;
     }
-
+    
     if (prismaRole.permissions) {
-      converted.permissions = prismaRole.permissions.map((p: any) =>
-        this.convertPermission(p)
-      );
+      converted.permissions = prismaRole.permissions.map((p: any) => this.convertPermission(p));
     }
-
+    
     return converted;
   }
 
@@ -163,24 +104,22 @@ export class PrismaAdapter implements DatabaseAdapter {
   ): Promise<IPermission[]> {
     const where: any = {};
     if (guardName) where.guardName = guardName;
-    if (this.options.enableTeams && teamId !== undefined) where.teamId = teamId;
+    if (this.options.enableTeams && teamId !== undefined)
+      where.teamId = teamId;
 
     const results = await this.prisma.permission.findMany({ where });
-    return results.map((p) => this.convertPermission(p));
+    return results.map(p => this.convertPermission(p));
   }
 
   // Role operations
-  async createRole(
-    name: string,
-    guardName: string,
-    teamId?: number
-  ): Promise<IRole> {
+  async createRole(name: string, guardName: string, teamId?: number): Promise<IRole> {
     const data: any = { name, guardName };
     if (teamId !== undefined) {
       data.teamId = teamId;
     }
 
-    return await this.prisma.role.create({ data });
+    const result = await this.prisma.role.create({ data });
+    return this.convertRole(result);
   }
 
   async findRole(
@@ -193,17 +132,19 @@ export class PrismaAdapter implements DatabaseAdapter {
       where.teamId = teamId;
     }
 
-    return await this.prisma.role.findFirst({
+    const result = await this.prisma.role.findFirst({ 
       where,
-      include: { permissions: true },
+      include: { permissions: true }
     });
+    return result ? this.convertRole(result) : null;
   }
 
   async findRoleById(id: number): Promise<IRole | null> {
-    return await this.prisma.role.findUnique({
+    const result = await this.prisma.role.findUnique({ 
       where: { id },
-      include: { permissions: true },
+      include: { permissions: true }
     });
+    return result ? this.convertRole(result) : null;
   }
 
   async deleteRole(id: number): Promise<void> {
@@ -215,71 +156,59 @@ export class PrismaAdapter implements DatabaseAdapter {
     if (guardName) where.guardName = guardName;
     if (this.options.enableTeams && teamId !== undefined) where.teamId = teamId;
 
-    return await this.prisma.role.findMany({
+    const results = await this.prisma.role.findMany({ 
       where,
-      include: { permissions: true },
+      include: { permissions: true }
     });
+    return results.map(r => this.convertRole(r));
   }
 
   // Role-Permission relationships
-  async assignPermissionToRole(
-    roleId: number,
-    permissionId: number
-  ): Promise<void> {
-    await this.prisma.role.update({
-      where: { id: roleId },
+  async assignPermissionToRole(roleId: number, permissionId: number): Promise<void> {
+    await this.prisma.permissionRole.create({
       data: {
-        permissions: {
-          connect: { id: permissionId },
-        },
-      },
+        roleId,
+        permissionId,
+      }
     });
   }
 
-  async removePermissionFromRole(
-    roleId: number,
-    permissionId: number
-  ): Promise<void> {
-    await this.prisma.role.update({
-      where: { id: roleId },
-      data: {
-        permissions: {
-          disconnect: { id: permissionId },
-        },
-      },
+  async removePermissionFromRole(roleId: number, permissionId: number): Promise<void> {
+    await this.prisma.permissionRole.delete({
+      where: {
+        permissionId_roleId: {
+          permissionId,
+          roleId,
+        }
+      }
     });
   }
 
   async getRolePermissions(roleId: number): Promise<IPermission[]> {
-    const role = await this.prisma.role.findUnique({
-      where: { id: roleId },
-      include: { permissions: true },
+    const relations = await this.prisma.permissionRole.findMany({
+      where: { roleId },
+      include: { permission: true }
     });
 
-    return role?.permissions || [];
+    return relations.map(r => this.convertPermission(r.permission));
   }
 
-  async syncRolePermissions(
-    roleId: number,
-    permissionIds: number[]
-  ): Promise<void> {
-    await this.prisma.role.update({
-      where: { id: roleId },
-      data: {
-        permissions: {
-          set: permissionIds.map((id) => ({ id })),
-        },
-      },
+  async syncRolePermissions(roleId: number, permissionIds: number[]): Promise<void> {
+    // Remove existing permissions
+    await this.prisma.permissionRole.deleteMany({
+      where: { roleId }
     });
+
+    // Add new permissions
+    for (const permissionId of permissionIds) {
+      await this.prisma.permissionRole.create({
+        data: { roleId, permissionId }
+      });
+    }
   }
 
   // User-Permission relationships
-  async givePermissionToUser(
-    modelType: string,
-    modelId: number,
-    permissionId: number,
-    teamId?: number
-  ): Promise<void> {
+  async givePermissionToUser(modelType: string, modelId: number, permissionId: number, teamId?: number): Promise<void> {
     const where: any = {
       permissionId,
       modelType,
@@ -305,12 +234,7 @@ export class PrismaAdapter implements DatabaseAdapter {
     }
   }
 
-  async revokePermissionFromUser(
-    modelType: string,
-    modelId: number,
-    permissionId: number,
-    teamId?: number
-  ): Promise<void> {
+  async revokePermissionFromUser(modelType: string, modelId: number, permissionId: number, teamId?: number): Promise<void> {
     const where: any = {
       permissionId,
       modelType,
@@ -323,12 +247,7 @@ export class PrismaAdapter implements DatabaseAdapter {
     await this.prisma.modelHasPermission.deleteMany({ where });
   }
 
-  async getUserPermissions(
-    modelType: string,
-    modelId: number,
-    guardName?: string,
-    teamId?: number
-  ): Promise<IPermission[]> {
+  async getUserPermissions(modelType: string, modelId: number, guardName?: string, teamId?: number): Promise<IPermission[]> {
     const where: any = {
       modelType,
       modelId,
@@ -340,35 +259,25 @@ export class PrismaAdapter implements DatabaseAdapter {
     const relations = await this.prisma.modelHasPermission.findMany({
       where,
       include: {
-        permission: true,
-      },
+        permission: true
+      }
     });
 
-    let permissions = relations.map((r) => r.permission);
+    let permissions = relations.map((r: any) => this.convertPermission(r.permission));
 
     if (guardName) {
-      permissions = permissions.filter((p) => p.guardName === guardName);
+      permissions = permissions.filter((p: any) => p.guardName === guardName);
     }
 
     return permissions;
   }
 
-  async getUserDirectPermissions(
-    modelType: string,
-    modelId: number,
-    guardName?: string,
-    teamId?: number
-  ): Promise<IPermission[]> {
+  async getUserDirectPermissions(modelType: string, modelId: number, guardName?: string, teamId?: number): Promise<IPermission[]> {
     return this.getUserPermissions(modelType, modelId, guardName, teamId);
   }
 
   // User-Role relationships
-  async assignRoleToUser(
-    modelType: string,
-    modelId: number,
-    roleId: number,
-    teamId?: number
-  ): Promise<void> {
+  async assignRoleToUser(modelType: string, modelId: number, roleId: number, teamId?: number): Promise<void> {
     const where: any = {
       roleId,
       modelType,
@@ -394,12 +303,7 @@ export class PrismaAdapter implements DatabaseAdapter {
     }
   }
 
-  async removeRoleFromUser(
-    modelType: string,
-    modelId: number,
-    roleId: number,
-    teamId?: number
-  ): Promise<void> {
+  async removeRoleFromUser(modelType: string, modelId: number, roleId: number, teamId?: number): Promise<void> {
     const where: any = {
       roleId,
       modelType,
@@ -412,12 +316,7 @@ export class PrismaAdapter implements DatabaseAdapter {
     await this.prisma.modelHasRole.deleteMany({ where });
   }
 
-  async getUserRoles(
-    modelType: string,
-    modelId: number,
-    guardName?: string,
-    teamId?: number
-  ): Promise<IRole[]> {
+  async getUserRoles(modelType: string, modelId: number, guardName?: string, teamId?: number): Promise<IRole[]> {
     const where: any = {
       modelType,
       modelId,
@@ -431,27 +330,22 @@ export class PrismaAdapter implements DatabaseAdapter {
       include: {
         role: {
           include: {
-            permissions: true,
-          },
-        },
-      },
+            permissions: true
+          }
+        }
+      }
     });
 
-    let roles = relations.map((r) => r.role);
+    let roles = relations.map((r: any) => this.convertRole(r.role));
 
     if (guardName) {
-      roles = roles.filter((r) => r.guardName === guardName);
+      roles = roles.filter((r: any) => r.guardName === guardName);
     }
 
     return roles;
   }
 
-  async syncUserRoles(
-    modelType: string,
-    modelId: number,
-    roleIds: number[],
-    teamId?: number
-  ): Promise<void> {
+  async syncUserRoles(modelType: string, modelId: number, roleIds: number[], teamId?: number): Promise<void> {
     const where: any = { modelType, modelId };
     if (this.options.enableTeams && teamId !== undefined) {
       where.teamId = teamId;
@@ -468,55 +362,35 @@ export class PrismaAdapter implements DatabaseAdapter {
 
   // Team operations
   async createTeam(name: string): Promise<ITeam> {
-    return await this.prisma.team.create({
-      data: { name },
+    const result = await this.prisma.team.create({
+      data: { name }
     });
+    return this.convertTeam(result);
   }
 
   async findTeam(id: number): Promise<ITeam | null> {
-    return await this.prisma.team.findUnique({
-      where: { id },
+    const result = await this.prisma.team.findUnique({
+      where: { id }
     });
+    return result ? this.convertTeam(result) : null;
   }
 
   async deleteTeam(id: number): Promise<void> {
     await this.prisma.team.delete({
-      where: { id },
+      where: { id }
     });
   }
 
   // Utility operations
-  async userHasDirectPermission(
-    modelType: string,
-    modelId: number,
-    permissionName: string,
-    guardName?: string,
-    teamId?: number
-  ): Promise<boolean> {
-    const permissions = await this.getUserDirectPermissions(
-      modelType,
-      modelId,
-      guardName,
-      teamId
-    );
-    return permissions.some((p) => p.name === permissionName);
+  async userHasDirectPermission(modelType: string, modelId: number, permissionName: string, guardName?: string, teamId?: number): Promise<boolean> {
+    const permissions = await this.getUserDirectPermissions(modelType, modelId, guardName, teamId);
+    return permissions.some(p => p.name === permissionName);
   }
 
-  async userHasPermissionViaRole(
-    modelType: string,
-    modelId: number,
-    permissionName: string,
-    guardName?: string,
-    teamId?: number
-  ): Promise<boolean> {
-    const roles = await this.getUserRoles(
-      modelType,
-      modelId,
-      guardName,
-      teamId
-    );
-    return roles.some((role) =>
-      role.permissions?.some((p) => p.name === permissionName)
+  async userHasPermissionViaRole(modelType: string, modelId: number, permissionName: string, guardName?: string, teamId?: number): Promise<boolean> {
+    const roles = await this.getUserRoles(modelType, modelId, guardName, teamId);
+    return roles.some(role => 
+      role.permissions?.some(p => p.name === permissionName)
     );
   }
 
@@ -530,11 +404,7 @@ export class PrismaAdapter implements DatabaseAdapter {
     return null;
   }
 
-  async setCachedPermissions(
-    key: string,
-    permissions: IPermission[],
-    ttl?: number
-  ): Promise<void> {
+  async setCachedPermissions(key: string, permissions: IPermission[], ttl?: number): Promise<void> {
     // Implementation depends on cache provider
   }
 }

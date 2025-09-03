@@ -1,5 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, In } from 'typeorm';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { DatabaseAdapter } from './database-adapter.interface';
 import { IPermission, IRole, ITeam } from '../interfaces/permission.interface';
@@ -42,12 +42,13 @@ export class TypeOrmAdapter implements DatabaseAdapter {
     guardName: string,
     teamId?: number
   ): Promise<IPermission> {
-    const permissionData: any = { name, guardName };
+    const permissionData: Partial<Permission> = { name, guardName };
     if (teamId !== undefined) {
       permissionData.teamId = teamId;
     }
     const permission = this.permissionRepository.create(permissionData);
-    return await this.permissionRepository.save(permission);
+    const savedPermission = await this.permissionRepository.save(permission);
+    return savedPermission as IPermission;
   }
 
   async findPermission(
@@ -87,12 +88,13 @@ export class TypeOrmAdapter implements DatabaseAdapter {
     guardName: string,
     teamId?: number
   ): Promise<IRole> {
-    const roleData: any = { name, guardName };
+    const roleData: Partial<Role> = { name, guardName };
     if (teamId !== undefined) {
       roleData.teamId = teamId;
     }
     const role = this.roleRepository.create(roleData);
-    return await this.roleRepository.save(role);
+    const savedRole = await this.roleRepository.save(role);
+    return savedRole as IRole;
   }
 
   async findRole(
@@ -182,8 +184,9 @@ export class TypeOrmAdapter implements DatabaseAdapter {
     permissionIds: number[]
   ): Promise<void> {
     const role = await this.roleRepository.findOne({ where: { id: roleId } });
-    const permissions =
-      await this.permissionRepository.findByIds(permissionIds);
+    const permissions = await this.permissionRepository.findBy({
+      id: In(permissionIds),
+    });
 
     if (role) {
       role.permissions = permissions;
@@ -248,16 +251,16 @@ export class TypeOrmAdapter implements DatabaseAdapter {
   ): Promise<IPermission[]> {
     const query = this.modelHasPermissionRepository
       .createQueryBuilder('mhp')
-      .innerJoin(Permission, 'p', 'p.id = mhp.permission_id')
-      .where('mhp.model_type = :modelType', { modelType })
-      .andWhere('mhp.model_id = :modelId', { modelId });
+      .innerJoin(Permission, 'p', 'p.id = mhp.permissionId')
+      .where('mhp.modelType = :modelType', { modelType })
+      .andWhere('mhp.modelId = :modelId', { modelId });
 
     if (guardName) {
-      query.andWhere('p.guard_name = :guardName', { guardName });
+      query.andWhere('p.guardName = :guardName', { guardName });
     }
 
     if (this.options.enableTeams && teamId !== undefined) {
-      query.andWhere('mhp.team_id = :teamId', { teamId });
+      query.andWhere('mhp.teamId = :teamId', { teamId });
     }
 
     const relations = await query.getMany();
@@ -265,7 +268,9 @@ export class TypeOrmAdapter implements DatabaseAdapter {
 
     if (permissionIds.length === 0) return [];
 
-    return await this.permissionRepository.findByIds(permissionIds);
+    return await this.permissionRepository.findBy({
+      id: In(permissionIds),
+    });
   }
 
   async getUserDirectPermissions(
@@ -334,16 +339,16 @@ export class TypeOrmAdapter implements DatabaseAdapter {
   ): Promise<IRole[]> {
     const query = this.modelHasRoleRepository
       .createQueryBuilder('mhr')
-      .innerJoin(Role, 'r', 'r.id = mhr.role_id')
-      .where('mhr.model_type = :modelType', { modelType })
-      .andWhere('mhr.model_id = :modelId', { modelId });
+      .innerJoin(Role, 'r', 'r.id = mhr.roleId')
+      .where('mhr.modelType = :modelType', { modelType })
+      .andWhere('mhr.modelId = :modelId', { modelId });
 
     if (guardName) {
-      query.andWhere('r.guard_name = :guardName', { guardName });
+      query.andWhere('r.guardName = :guardName', { guardName });
     }
 
     if (this.options.enableTeams && teamId !== undefined) {
-      query.andWhere('mhr.team_id = :teamId', { teamId });
+      query.andWhere('mhr.teamId = :teamId', { teamId });
     }
 
     const relations = await query.getMany();
@@ -352,7 +357,7 @@ export class TypeOrmAdapter implements DatabaseAdapter {
     if (roleIds.length === 0) return [];
 
     return await this.roleRepository.find({
-      where: { id: { $in: roleIds } as any },
+      where: { id: In(roleIds) },
       relations: ['permissions'],
     });
   }
@@ -379,7 +384,8 @@ export class TypeOrmAdapter implements DatabaseAdapter {
   // Team operations
   async createTeam(name: string): Promise<ITeam> {
     const team = this.teamRepository.create({ name });
-    return await this.teamRepository.save(team);
+    const savedTeam = await this.teamRepository.save(team);
+    return savedTeam as ITeam;
   }
 
   async findTeam(id: number): Promise<ITeam | null> {
