@@ -1,10 +1,3 @@
-// Entities
-export { Permission } from './entities/permission.entity';
-export { Role } from './entities/role.entity';
-export { ModelHasPermission } from './entities/model-has-permission.entity';
-export { ModelHasRole } from './entities/model-has-role.entity';
-export { Team } from './entities/team.entity';
-
 // Interfaces
 export {
   IPermission,
@@ -20,16 +13,8 @@ export {
 
 // Database Adapters
 export { DatabaseAdapter } from './adapters/database-adapter.interface';
-export { TypeOrmAdapter } from './adapters/typeorm.adapter';
 export { PrismaAdapter } from './adapters/prisma.adapter';
 export { PrismaService } from './adapters/prisma.service';
-export {
-  AdapterFactory,
-  DynamicDatabaseAdapter,
-} from './adapters/adapter.factory';
-
-// Modules
-export { EnhancedPermissionModule } from './modules/enhanced-permission.module';
 
 // Services
 export { PermissionService } from './services/permission.service';

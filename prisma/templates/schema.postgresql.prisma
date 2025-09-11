@@ -1,0 +1,119 @@
+/**
+ * Prisma schema template for PostgreSQL
+ * Use this as a starting point for your Prisma schema
+ */
+
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+model Permission {
+    id        Int      @id @default(autoincrement())
+    name      String   @db.VarChar(255)
+    guardName String   @map("guard_name") @db.VarChar(255)
+    teamId    Int?     @map("team_id")
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    // Relations
+    team       Team?                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+    roles      RoleHasPermission[]
+    modelPerms ModelHasPermission[]
+
+    // Indexes
+    @@unique([name, guardName, teamId], name: "permission_unique")
+    @@index([guardName], name: "permissions_guard_name_idx")
+    @@index([teamId], name: "permissions_team_id_idx")
+    @@map("permissions")
+}
+
+model Role {
+    id        Int      @id @default(autoincrement())
+    name      String   @db.VarChar(255)
+    guardName String   @map("guard_name") @db.VarChar(255)
+    teamId    Int?     @map("team_id")
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    // Relations
+    team        Team?               @relation(fields: [teamId], references: [id], onDelete: Cascade)
+    permissions RoleHasPermission[]
+    modelRoles  ModelHasRole[]
+
+    // Indexes
+    @@unique([name, guardName, teamId], name: "role_unique")
+    @@index([guardName], name: "roles_guard_name_idx")
+    @@index([teamId], name: "roles_team_id_idx")
+    @@map("roles")
+}
+
+model RoleHasPermission {
+    roleId       Int @map("role_id")
+    permissionId Int @map("permission_id")
+
+    // Relations
+    role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+    permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+    @@id([roleId, permissionId])
+    @@map("role_has_permissions")
+}
+
+model ModelHasPermission {
+    permissionId Int      @map("permission_id")
+    modelType    String   @map("model_type") @db.VarChar(255)
+    modelId      Int      @map("model_id")
+    teamId       Int?     @map("team_id")
+    createdAt    DateTime @default(now()) @map("created_at")
+
+    // Relations
+    permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+    team       Team?      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+    // Indexes
+    @@id([permissionId, modelType, modelId])
+    @@index([modelType, modelId], name: "model_has_permissions_model_type_model_id_idx")
+    @@index([permissionId], name: "model_has_permissions_permission_id_idx")
+    @@index([teamId], name: "model_has_permissions_team_id_idx")
+    @@map("model_has_permissions")
+}
+
+model ModelHasRole {
+    roleId    Int      @map("role_id")
+    modelType String   @map("model_type") @db.VarChar(255)
+    modelId   Int      @map("model_id")
+    teamId    Int?     @map("team_id")
+    createdAt DateTime @default(now()) @map("created_at")
+
+    // Relations
+    role Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+    team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+    // Indexes
+    @@id([roleId, modelType, modelId])
+    @@index([modelType, modelId], name: "model_has_roles_model_type_model_id_idx")
+    @@index([roleId], name: "model_has_roles_role_id_idx")
+    @@index([teamId], name: "model_has_roles_team_id_idx")
+    @@map("model_has_roles")
+}
+
+// Optional: Only include if you need team support
+model Team {
+    id        Int      @id @default(autoincrement())
+    name      String   @unique @db.VarChar(255)
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    // Relations
+    permissions Permission[]
+    roles       Role[]
+    modelPerms  ModelHasPermission[]
+    modelRoles  ModelHasRole[]
+
+    @@map("teams")
+}

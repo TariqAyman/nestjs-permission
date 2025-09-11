@@ -1,6 +1,6 @@
 # NestJS Permission
 
-A comprehensive role and permission management package for NestJS applications, inspired by spatie/laravel-permission.
+A comprehensive role and permission management package for NestJS applications, inspired by spatie/laravel-permission. Built with **Prisma** as the database ORM for modern, type-safe database operations.
 
 ## Features
 
@@ -12,31 +12,130 @@ A comprehensive role and permission management package for NestJS applications, 
 - 🚧 **Guard Protection** - Route protection via NestJS guards
 - 🎨 **Decorators** - Easy-to-use decorators for permission checking
 - ⚡ **Caching** - Performance optimization through permission caching
-- 💾 **Database Storage** - Permissions/roles stored in database tables
+- 💾 **Prisma Database** - Modern database access with full type safety
 - 📦 **TypeScript** - Full TypeScript support with type safety
 
 ## Installation
 
 ```bash
-npm install @nestjs-permission/core @nestjs/typeorm typeorm
+npm install @nestjs-permission/core @prisma/client prisma
 # or
-yarn add @nestjs-permission/core @nestjs/typeorm typeorm
+yarn add @nestjs-permission/core @prisma/client prisma
 ```
 
 ## Quick Start
 
-### 1. Module Setup
+### 1. Setup Prisma Schema
+
+First, add the permission tables to your `prisma/schema.prisma`:
+
+```prisma
+// Add this to your existing schema.prisma
+model Permission {
+  id        Int      @id @default(autoincrement())
+  name      String
+  guardName String   @map("guard_name")
+  teamId    Int?     @map("team_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  roles              RoleHasPermission[]
+  modelHasPermissions ModelHasPermission[]
+
+  @@unique([name, guardName, teamId])
+  @@index([guardName])
+  @@index([teamId])
+  @@map("permissions")
+}
+
+model Role {
+  id        Int      @id @default(autoincrement())
+  name      String
+  guardName String   @map("guard_name")
+  teamId    Int?     @map("team_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  permissions     RoleHasPermission[]
+  modelHasRoles   ModelHasRole[]
+
+  @@unique([name, guardName, teamId])
+  @@index([guardName])
+  @@index([teamId])
+  @@map("roles")
+}
+
+model RoleHasPermission {
+  roleId       Int @map("role_id")
+  permissionId Int @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_has_permissions")
+}
+
+model ModelHasPermission {
+  permissionId Int    @map("permission_id")
+  modelType    String @map("model_type")
+  modelId      Int    @map("model_id")
+  teamId       Int?   @map("team_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([permissionId, modelType, modelId])
+  @@index([modelType, modelId])
+  @@index([permissionId])
+  @@index([teamId])
+  @@map("model_has_permissions")
+}
+
+model ModelHasRole {
+  roleId    Int    @map("role_id")
+  modelType String @map("model_type")
+  modelId   Int    @map("model_id")
+  teamId    Int?   @map("team_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, modelType, modelId])
+  @@index([modelType, modelId])
+  @@index([roleId])
+  @@index([teamId])
+  @@map("model_has_roles")
+}
+
+// Optional: Team model (only if enableTeams is true)
+model Team {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("teams")
+}
+```
+
+### 2. Generate Prisma Client
+
+```bash
+npx prisma generate
+npx prisma migrate dev --name "add-permissions"
+```
+
+### 3. Module Setup
 
 ```typescript
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { PermissionModule } from '@nestjs-permission/core';
 
 @Module({
   imports: [
-    TypeOrmModule.forRoot({
-      // your database config
-    }),
     PermissionModule.forRoot({
       enableWildcards: true,
       enableTeams: false,
@@ -47,249 +146,188 @@ import { PermissionModule } from '@nestjs-permission/core';
 export class AppModule {}
 ```
 
-### 2. Create User Entity with Permissions
-
-```typescript
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
-import { HasPermissionsMixin, PermissionService } from '@nestjs-permission/core';
-
-@Entity()
-export class User extends HasPermissionsMixin(
-  class {
-    @PrimaryGeneratedColumn()
-    id!: number;
-
-    @Column()
-    email!: string;
-  },
-  // Inject PermissionService here in real app
-  {} as PermissionService,
-) {}
-```
-
-### 3. Use in Controllers
-
-```typescript
-import { Controller, Get, UseGuards } from '@nestjs/common';
-import { 
-  PermissionGuard, 
-  RequirePermissions, 
-  RequireRoles,
-  RequireRoleOrPermission 
-} from '@nestjs-permission/core';
-
-@Controller('articles')
-@UseGuards(PermissionGuard)
-export class ArticleController {
-  
-  @Get()
-  @RequirePermissions('view-articles')
-  findAll() {
-    return 'All articles';
-  }
-
-  @Post()
-  @RequirePermissions(['create-articles', 'edit-articles']) // Requires ALL permissions
-  create() {
-    return 'Article created';
-  }
-
-  @Put(':id')
-  @RequireRoleOrPermission(['admin', 'edit-articles']) // Requires ANY role OR permission
-  update() {
-    return 'Article updated';
-  }
-
-  @Delete(':id')
-  @RequireRoles('admin') // Requires admin role
-  delete() {
-    return 'Article deleted';
-  }
-}
-```
-
-### 4. Create Permissions and Roles
+### 4. Add Permission Mixin to User Model
 
 ```typescript
 import { Injectable } from '@nestjs/common';
+import { HasPermissionsMixin } from '@nestjs-permission/core';
 import { PermissionService } from '@nestjs-permission/core';
 
 @Injectable()
-export class SeedService {
+export class UserService {
   constructor(private permissionService: PermissionService) {}
 
-  async seed() {
-    // Create permissions
-    await this.permissionService.createPermission('view-articles');
-    await this.permissionService.createPermission('create-articles');
-    await this.permissionService.createPermission('edit-articles');
-    await this.permissionService.createPermission('delete-articles');
-
-    // Create roles
-    const adminRole = await this.permissionService.createRole('admin');
-    const editorRole = await this.permissionService.createRole('editor');
-
-    // Assign permissions to roles (you'll need to implement this method)
-    // await this.permissionService.givePermissionToRole('admin', 'delete-articles');
+  async getUserWithPermissions(userId: number) {
+    // Your user fetching logic
+    const user = await this.findUser(userId);
+    
+    // Extend with permission methods
+    return HasPermissionsMixin(user, this.permissionService);
   }
 }
 ```
 
-### 5. Assign Permissions to Users
+### 5. Using Decorators for Route Protection
 
 ```typescript
-// In your service
-async assignUserPermissions(user: User) {
-  // Direct permission assignment
-  await user.givePermissionTo('view-articles');
-  await user.givePermissionTo('create-articles');
+import { Controller, Get } from '@nestjs/common';
+import { RequirePermissions, RequireRoles } from '@nestjs-permission/core';
 
-  // Role assignment
-  await user.assignRole('editor');
+@Controller('posts')
+export class PostController {
+  @Get()
+  @RequirePermissions('posts.view')
+  viewPosts() {
+    return 'Posts visible to users with posts.view permission';
+  }
 
-  // Check permissions
-  const canEdit = await user.hasPermissionTo('edit-articles');
-  const canDelete = await user.hasPermissionTo('delete-articles');
-  const hasEditorRole = await user.hasRole('editor');
+  @Get('admin')
+  @RequireRoles('admin')
+  adminPosts() {
+    return 'Posts visible to admin role only';
+  }
+
+  @Get('create')
+  @RequirePermissions(['posts.create', 'posts.edit'], 'web')
+  createPost() {
+    return 'Create post form';
+  }
 }
 ```
 
-## Wildcard Permissions
+## Features Overview
 
-Enable powerful wildcard permissions for flexible access control:
+### Permission Management
 
 ```typescript
-// Create wildcard permissions
-await permissionService.createPermission('posts.*'); // All post actions
-await permissionService.createPermission('posts.create,edit'); // Specific post actions
-await permissionService.createPermission('*.view'); // View any resource
+import { PermissionService } from '@nestjs-permission/core';
 
-// Assign to user
-await user.givePermissionTo('posts.*');
+@Injectable()
+export class SomeService {
+  constructor(private permissionService: PermissionService) {}
 
-// Check permissions - these will all return true
-await user.hasPermissionTo('posts.create');
-await user.hasPermissionTo('posts.edit');
-await user.hasPermissionTo('posts.delete');
-await user.hasPermissionTo('posts.view');
+  async setupPermissions() {
+    // Create permissions
+    await this.permissionService.createPermission('posts.create');
+    await this.permissionService.createPermission('posts.edit');
+    await this.permissionService.createPermission('posts.delete');
+
+    // Create roles
+    await this.permissionService.createRole('editor');
+    await this.permissionService.createRole('admin');
+
+    // Assign permissions to roles
+    const editorRole = await this.permissionService.findRole('editor');
+    const createPermission = await this.permissionService.findPermission('posts.create');
+    
+    await this.permissionService.assignPermissionToRole(editorRole.id, createPermission.id);
+  }
+}
 ```
 
-## Teams/Multi-tenancy
-
-Enable teams support for multi-tenant applications:
+### User Permission Management
 
 ```typescript
+// Give permission directly to user
+await this.permissionService.givePermissionToUser('User', userId, 'posts.create');
+
+// Assign role to user
+await this.permissionService.assignRoleToUser('User', userId, 'editor');
+
+// Check permissions
+const hasPermission = await this.permissionService.userHasPermission(
+  'User',
+  userId,
+  'posts.create'
+);
+```
+
+### Wildcard Permissions
+
+```typescript
+// Create wildcard permission
+await this.permissionService.createPermission('posts.*');
+
+// This will grant access to:
+// - posts.create
+// - posts.edit
+// - posts.delete
+// - posts.view
+// - Any other posts.* permission
+```
+
+### Teams Support
+
+```typescript
+// Enable teams in module
 PermissionModule.forRoot({
   enableTeams: true,
-  // ... other options
 })
 
 // Create team-specific permissions
-await permissionService.createPermission('edit-articles', 'default', 1); // Team ID 1
-await permissionService.createPermission('edit-articles', 'default', 2); // Team ID 2
-
-// User with team context
-user.teamId = 1;
-await user.givePermissionTo('edit-articles'); // Only for team 1
+await this.permissionService.createPermission('posts.edit', 'web', teamId);
+await this.permissionService.assignRoleToUser('User', userId, 'editor', 'web', teamId);
 ```
 
-## API Reference
-
-### Decorators
-
-- `@RequirePermissions(permissions: string | string[], guardName?: string)` - Require specific permissions
-- `@RequireRoles(roles: string | string[], guardName?: string)` - Require specific roles  
-- `@RequireRoleOrPermission(items: string | string[], guardName?: string)` - Require any role OR permission
-- `@HasPermissions(permissions: string | string[])` - Class-level permission requirement
-- `@HasRoles(roles: string | string[])` - Class-level role requirement
-
-### User Methods (via HasPermissionsMixin)
-
-**Permission Methods:**
-- `hasPermissionTo(permission: string | IPermission, guardName?: string): Promise<boolean>`
-- `hasAnyPermission(permissions: (string | IPermission)[], guardName?: string): Promise<boolean>`
-- `hasAllPermissions(permissions: (string | IPermission)[], guardName?: string): Promise<boolean>`
-- `givePermissionTo(permission: string | IPermission, guardName?: string): Promise<void>`
-- `revokePermissionTo(permission: string | IPermission, guardName?: string): Promise<void>`
-- `syncPermissions(permissions: (string | IPermission)[], guardName?: string): Promise<void>`
-
-**Role Methods:**
-- `hasRole(role: string | IRole, guardName?: string): Promise<boolean>`
-- `hasAnyRole(roles: (string | IRole)[], guardName?: string): Promise<boolean>`
-- `hasAllRoles(roles: (string | IRole)[], guardName?: string): Promise<boolean>`
-- `assignRole(role: string | IRole, guardName?: string): Promise<void>`
-- `removeRole(role: string | IRole, guardName?: string): Promise<void>`
-- `syncRoles(roles: (string | IRole)[], guardName?: string): Promise<void>`
-
-**Utility Methods:**
-- `getAllPermissions(guardName?: string): Promise<IPermission[]>`
-- `getDirectPermissions(guardName?: string): Promise<IPermission[]>`
-- `getPermissionsViaRoles(guardName?: string): Promise<IPermission[]>`
-- `getRoleNames(guardName?: string): Promise<string[]>`
-- `getPermissionNames(guardName?: string): Promise<string[]>`
-
-### PermissionService
-
-- `createPermission(name: string, guardName?: string, teamId?: number): Promise<Permission>`
-- `createRole(name: string, guardName?: string, teamId?: number): Promise<Role>`
-- `findPermission(name: string, guardName?: string, teamId?: number): Promise<Permission | null>`
-- `findRole(name: string, guardName?: string, teamId?: number): Promise<Role | null>`
-- `userHasPermission(modelType: string, modelId: number, permissionName: string, guardName?: string, teamId?: number): Promise<boolean>`
-
-## Configuration
+## Configuration Options
 
 ```typescript
-PermissionModule.forRoot({
-  enableWildcards: true,          // Enable wildcard permissions
-  enableTeams: false,             // Enable teams/multi-tenancy
-  enableCache: true,              // Enable permission caching
-  cacheTtl: 3600,                // Cache TTL in seconds
-  defaultGuard: 'default',       // Default guard name
-  
-  // Table names (optional)
-  tableNames: {
-    permissions: 'permissions',
-    roles: 'roles',
-    modelHasPermissions: 'model_has_permissions',
-    modelHasRoles: 'model_has_roles',
-    roleHasPermissions: 'role_has_permissions',
-    teams: 'teams',
-  },
-  
-  // Wildcard configuration (optional)
-  wildcardConfig: {
-    wildcardToken: '*',           // Wildcard character
-    partDelimiter: '.',          // Part separator
-    subpartDelimiter: ',',       // Subpart separator
-  },
-  
-  // Exception configuration
-  displayPermissionInException: false,  // Show permission names in errors
-  displayRoleInException: false,        // Show role names in errors
-})
+interface PermissionModuleOptions {
+  enableWildcards?: boolean;        // Enable wildcard permissions (default: false)
+  enableTeams?: boolean;            // Enable teams/multi-tenancy (default: false)
+  enableCache?: boolean;            // Enable permission caching (default: true)
+  cacheTtl?: number;               // Cache TTL in seconds (default: 3600)
+  defaultGuard?: string;           // Default guard name (default: 'default')
+  displayPermissionInException?: boolean; // Show permission in exception (default: false)
+  displayRoleInException?: boolean;       // Show role in exception (default: false)
+}
 ```
 
-## Migration
+## Guards and Decorators
 
-The package will automatically create the necessary database tables when you run your migrations. Make sure to generate and run migrations after adding the module:
+### Available Decorators
 
-```bash
-npm run typeorm:generate-migration
-npm run typeorm:run-migrations
+- `@RequirePermissions(permissions, guardName?)` - Require specific permissions
+- `@RequireRoles(roles, guardName?)` - Require specific roles  
+- `@RequireRoleOrPermission(items, guardName?)` - Require either role OR permission
+- `@HasPermissions()` - Alias for RequirePermissions
+- `@HasRoles()` - Alias for RequireRoles
+
+### Guard Usage
+
+The `PermissionGuard` is automatically applied when using decorators, but you can also use it manually:
+
+```typescript
+import { UseGuards } from '@nestjs/common';
+import { PermissionGuard } from '@nestjs-permission/core';
+
+@Controller()
+@UseGuards(PermissionGuard)
+export class SomeController {
+  // Your protected routes
+}
 ```
+
+## Migration from TypeORM
+
+If you're migrating from a TypeORM-based permission system:
+
+1. Export your existing permission data
+2. Set up the Prisma schema as shown above
+3. Import your permission data using Prisma Client
+4. Update your module imports to remove TypeORM dependencies
+5. The API remains the same - only the underlying ORM changed
 
 ## Contributing
 
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+Contributions are welcome! Please read our contributing guidelines before submitting PRs.
 
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
-## Credits
+## Acknowledgments
 
-This package is heavily inspired by [spatie/laravel-permission](https://github.com/spatie/laravel-permission) for Laravel. Special thanks to the Spatie team for their excellent work on the original package.
+- Inspired by [spatie/laravel-permission](https://github.com/spatie/laravel-permission)
+- Built for the NestJS ecosystem
+- Powered by Prisma for modern database operations

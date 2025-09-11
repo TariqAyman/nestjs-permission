@@ -12,11 +12,21 @@ export const GUARD_NAME_KEY = 'guard_name';
  */
 export const RequirePermissions = (
   permissions: string | string[],
-  guardName?: string,
+  guardName?: string
 ) => {
-  const permissionArray = Array.isArray(permissions) ? permissions : [permissions];
-  return (target: any, propertyKey?: string, descriptor?: PropertyDescriptor) => {
-    SetMetadata(PERMISSIONS_KEY, permissionArray)(target, propertyKey, descriptor);
+  const permissionArray = Array.isArray(permissions)
+    ? permissions
+    : [permissions];
+  return (
+    target: any,
+    propertyKey: string | symbol,
+    descriptor: PropertyDescriptor
+  ) => {
+    SetMetadata(PERMISSIONS_KEY, permissionArray)(
+      target,
+      propertyKey,
+      descriptor
+    );
     if (guardName) {
       SetMetadata(GUARD_NAME_KEY, guardName)(target, propertyKey, descriptor);
     }
@@ -28,12 +38,13 @@ export const RequirePermissions = (
  * @param roles - Array of role names or single role name
  * @param guardName - Optional guard name
  */
-export const RequireRoles = (
-  roles: string | string[],
-  guardName?: string,
-) => {
+export const RequireRoles = (roles: string | string[], guardName?: string) => {
   const roleArray = Array.isArray(roles) ? roles : [roles];
-  return (target: any, propertyKey?: string, descriptor?: PropertyDescriptor) => {
+  return (
+    target: any,
+    propertyKey: string | symbol,
+    descriptor: PropertyDescriptor
+  ) => {
     SetMetadata(ROLES_KEY, roleArray)(target, propertyKey, descriptor);
     if (guardName) {
       SetMetadata(GUARD_NAME_KEY, guardName)(target, propertyKey, descriptor);
@@ -42,16 +53,22 @@ export const RequireRoles = (
 };
 
 /**
- * Decorator to require either specific roles OR permissions for accessing a route
- * @param rolesOrPermissions - Array of role/permission names or single role/permission name
+ * Decorator to require specific roles OR permissions for accessing a route
+ * @param roleOrPermissions - Array of role/permission names or single name
  * @param guardName - Optional guard name
  */
 export const RequireRoleOrPermission = (
-  rolesOrPermissions: string | string[],
-  guardName?: string,
+  roleOrPermissions: string | string[],
+  guardName?: string
 ) => {
-  const array = Array.isArray(rolesOrPermissions) ? rolesOrPermissions : [rolesOrPermissions];
-  return (target: any, propertyKey?: string, descriptor?: PropertyDescriptor) => {
+  const array = Array.isArray(roleOrPermissions)
+    ? roleOrPermissions
+    : [roleOrPermissions];
+  return (
+    target: any,
+    propertyKey: string | symbol,
+    descriptor: PropertyDescriptor
+  ) => {
     SetMetadata(ROLE_OR_PERMISSION_KEY, array)(target, propertyKey, descriptor);
     if (guardName) {
       SetMetadata(GUARD_NAME_KEY, guardName)(target, propertyKey, descriptor);
@@ -60,37 +77,11 @@ export const RequireRoleOrPermission = (
 };
 
 /**
- * Class decorator to apply permission requirements to all methods
- * @param permissions - Array of permission names or single permission name
- * @param guardName - Optional guard name
+ * Alias for RequirePermissions - Class decorator version
  */
-export const HasPermissions = (
-  permissions: string | string[],
-  guardName?: string,
-) => {
-  return (constructor: Function) => {
-    const permissionArray = Array.isArray(permissions) ? permissions : [permissions];
-    SetMetadata(PERMISSIONS_KEY, permissionArray)(constructor);
-    if (guardName) {
-      SetMetadata(GUARD_NAME_KEY, guardName)(constructor);
-    }
-  };
-};
+export const HasPermissions = RequirePermissions;
 
 /**
- * Class decorator to apply role requirements to all methods
- * @param roles - Array of role names or single role name
- * @param guardName - Optional guard name
+ * Alias for RequireRoles - Class decorator version
  */
-export const HasRoles = (
-  roles: string | string[],
-  guardName?: string,
-) => {
-  return (constructor: Function) => {
-    const roleArray = Array.isArray(roles) ? roles : [roles];
-    SetMetadata(ROLES_KEY, roleArray)(constructor);
-    if (guardName) {
-      SetMetadata(GUARD_NAME_KEY, guardName)(constructor);
-    }
-  };
-};
+export const HasRoles = RequireRoles;

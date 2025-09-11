@@ -1,12 +1,8 @@
 import { DynamicModule, Module, Provider } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { Permission } from '../entities/permission.entity';
-import { Role } from '../entities/role.entity';
-import { ModelHasPermission } from '../entities/model-has-permission.entity';
-import { ModelHasRole } from '../entities/model-has-role.entity';
-import { Team } from '../entities/team.entity';
 import { PermissionService } from '../services/permission.service';
 import { PermissionGuard } from '../guards/permission.guard';
+import { PrismaService } from '../adapters/prisma.service';
+import { PrismaAdapter } from '../adapters/prisma.adapter';
 import { 
   PermissionModuleOptions, 
   PermissionModuleAsyncOptions 
@@ -38,16 +34,15 @@ export class PermissionModule {
       ...options,
     };
 
-    const entities: any[] = [Permission, Role, ModelHasPermission, ModelHasRole];
-    
-    if (permissionOptions.enableTeams) {
-      entities.push(Team);
-    }
-
     const providers: Provider[] = [
       {
         provide: PERMISSION_MODULE_OPTIONS,
         useValue: permissionOptions,
+      },
+      PrismaService,
+      {
+        provide: 'DATABASE_ADAPTER',
+        useClass: PrismaAdapter,
       },
       PermissionService,
       PermissionGuard,
@@ -55,9 +50,8 @@ export class PermissionModule {
 
     return {
       module: PermissionModule,
-      imports: [TypeOrmModule.forFeature(entities)],
       providers,
-      exports: [PermissionService, PermissionGuard, PERMISSION_MODULE_OPTIONS],
+      exports: [PermissionService, PermissionGuard, PERMISSION_MODULE_OPTIONS, PrismaService],
       global: true,
     };
   }
@@ -66,8 +60,6 @@ export class PermissionModule {
    * Register the permission module asynchronously
    */
   static forRootAsync(options: PermissionModuleAsyncOptions): DynamicModule {
-    const entities = [Permission, Role, ModelHasPermission, ModelHasRole, Team];
-
     const providers: Provider[] = [
       {
         provide: PERMISSION_MODULE_OPTIONS,
@@ -89,15 +81,19 @@ export class PermissionModule {
         },
         inject: options.inject || [],
       },
+      PrismaService,
+      {
+        provide: 'DATABASE_ADAPTER',
+        useClass: PrismaAdapter,
+      },
       PermissionService,
       PermissionGuard,
     ];
 
     return {
       module: PermissionModule,
-      imports: [TypeOrmModule.forFeature(entities)],
       providers,
-      exports: [PermissionService, PermissionGuard, PERMISSION_MODULE_OPTIONS],
+      exports: [PermissionService, PermissionGuard, PERMISSION_MODULE_OPTIONS, PrismaService],
       global: true,
     };
   }
